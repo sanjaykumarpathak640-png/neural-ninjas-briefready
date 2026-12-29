@@ -2,7 +2,7 @@
 
 /** Landing sections around the tool. All copy is ours; the demo is drawn with plain HTML and CSS. */
 
-export function Hero({ onStart, onSample }: { onStart: () => void; onSample: () => void }) {
+export function Hero({ onStart, onSample, onTour }: { onStart: () => void; onSample: () => void; onTour: () => void }) {
   return (
     <section className="lhero">
       <div className="wrap lhero-in">
@@ -11,8 +11,9 @@ export function Hero({ onStart, onSample }: { onStart: () => void; onSample: () 
           <p>BriefReady quotes the client’s own words, flags what is vague, lists what nobody has decided, and writes the questions to send back. Works with English and Hinglish. No sign-up.</p>
           <div className="lh-cta">
             <button className="primary big" onClick={onStart}>Review a request</button>
-            <button className="ghost big" onClick={onSample}>Try the coaching example</button>
+            <button className="ghost big" onClick={onTour}>Watch a 30-second tour</button>
           </div>
+          <button className="link lh-sample" onClick={onSample}>Or open the coaching example</button>
         </div>
         <div className="lh-demo" aria-label="Example: a client message being reviewed">
           <div className="bubble">

@@ -88,6 +88,9 @@ export default function BriefReady() {
   const ds = useMemo(() => decisions(analysis.points, analysis.type ?? "website"), [analysis]);
   const qs = useMemo(() => questions(analysis), [analysis]);
   const b = useMemo(() => brief(analysis), [analysis]);
+  const needed = ds.filter((d) => d.status !== "notNeeded");
+  const settled = needed.filter((d) => d.status === "confirmed").length;
+  const ready = needed.length ? Math.round((settled / needed.length) * 100) : 0;
   const counts = {
     confirmed: analysis.points.filter((p) => p.label === "confirmed" && !p.resolvedBy).length,
     unclear: analysis.points.filter((p) => p.label === "unclear" && !p.readings?.chosen && !p.resolvedBy).length,
@@ -105,6 +108,33 @@ export default function BriefReady() {
     links[id] = { asked: qs.shown, request: analysis.request };
     try { localStorage.setItem(LINKS, JSON.stringify(links)); } catch { /* storage can be off */ }
     setShareLink(`${location.origin}/answer/#d=${encode(payload)}`);
+  }
+
+  const [tour, setTour] = useState<{ step: number; text: string } | null>(null);
+  const tourRun = useRef(0);
+  async function runTour() {
+    const id = ++tourRun.current;
+    const wait = (ms: number) => new Promise((res) => setTimeout(res, ms));
+    const alive = () => tourRun.current === id;
+    const show = (sel: string) => document.querySelector(sel)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    const a0 = analyze(SAMPLES[0].text);
+    const asked = questions(a0).shown;
+    const steps: [string, () => void][] = [
+      ["A real client message, pasted exactly as it came. Green is agreed, yellow is vague.", () => { runReview(SAMPLES[0].text); goTool(); }],
+      ["Vague words become two real options. The client picks one; nothing is guessed.", () => show(".reading")],
+      ["Parts of the request that clash are shown side by side, with one question.", () => show(".conflict")],
+      ["Seven questions, most important first, ready to paste into WhatsApp.", () => { setTab("questions"); goTool(); }],
+      ["Or send one link. The client answers on their phone and confirms with their name.", () => { document.querySelector<HTMLButtonElement>(".linkbox .primary")?.click(); setTimeout(() => show(".linkbox"), 100); }],
+      ["The client replies in Hinglish. Each line is sorted: answer, change, or new work.", () => { setTab("reply"); setReply(SAMPLE_REPLY); const items = checkReply(a0, asked, SAMPLE_REPLY); setReplyItems(items); setReplyPick(Object.fromEntries(items.filter((i) => i.apply).map((i) => [i.id, true]))); goTool(); }],
+      ["The brief updates and readiness goes up. Every line still traces back to the client’s words.", () => { const items = checkReply(a0, asked, SAMPLE_REPLY); let a = a0; for (const it of items) if (it.apply) a = it.apply(a); setAnalysis(a); setReplyItems(null); setReply(""); setHistory(items.filter((i) => i.apply).map((i) => i.text)); setTab("brief"); goTool(); }],
+    ];
+    for (let i = 0; i < steps.length; i++) {
+      if (!alive()) return;
+      setTour({ step: i + 1, text: steps[i][0] });
+      steps[i][1]();
+      await wait(i === 0 ? 4200 : 4600);
+    }
+    if (alive()) { setTour(null); setToast("Tour finished. Try your own request."); }
   }
 
   function goTool() {
@@ -168,7 +198,7 @@ export default function BriefReady() {
         </div>
       </header>
 
-      <Hero onStart={startNew} onSample={() => { runReview(SAMPLES[0].text); goTool(); }} />
+      <Hero onStart={startNew} onSample={() => { runReview(SAMPLES[0].text); goTool(); }} onTour={runTour} />
       <Proof />
 
       <section className="hero" id="tool">
@@ -222,6 +252,11 @@ export default function BriefReady() {
                 <p className="legend"><span className="chip c">Confirmed</span> stated by the client <span className="chip u">Unclear</span> stated, but vague. Click any highlight to see its point.</p>
               </>
             )}
+          </div>
+          <div className="card meter" aria-live="polite">
+            <div className="mtop"><b>Brief readiness</b><span className="pct">{ready}%</span></div>
+            <div className="mbar" role="progressbar" aria-valuenow={ready} aria-valuemin={0} aria-valuemax={100} aria-label="Brief readiness"><i style={{ width: `${ready}%` }} /></div>
+            <p className="small">{settled} of {needed.length} decisions settled. {ready >= 100 ? "Ready to quote and start." : ready >= 60 ? "Nearly there: send the remaining questions." : "Not ready to quote yet: send the questions first."}</p>
           </div>
           <div className="card tally" aria-live="polite">
             <div><b>{counts.confirmed}</b><span>Confirmed</span></div>
@@ -447,6 +482,13 @@ export default function BriefReady() {
         <p>BriefReady by Neural Ninjas: Muskan Kumari, Ayush Kumar, Dilasha Paul, Aayushi, Sejal Tiwari and Khushi. CodeUnited India 2026. No sign-in; drafts stay in your browser.</p>
       </footer>
       {toast && <div className="toast" role="status">{toast}</div>}
+      {tour && (
+        <div className="tourbar" role="status" aria-live="polite">
+          <span className="tstep">{tour.step} / 7</span>
+          <span className="ttext">{tour.text}</span>
+          <button className="ghost inv" onClick={() => { tourRun.current++; setTour(null); }}>Stop tour</button>
+        </div>
+      )}
     </div>
   );
 }
