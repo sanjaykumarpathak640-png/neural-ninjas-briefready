@@ -20,6 +20,14 @@ Team **Neural Ninjas**, Round 2: The Build.
 
 English and Hinglish both work ("jaldi se", "Simple rakhna", "fees bhi le sake", "Courses ka naam Programs kar do").
 
+## Round 3 improvements
+
+- **Client Answer Link.** In "Questions", create a link and send it to the client. The client answers on their phone, picks A or B for vague words, confirms with their name, and gets a reply link to send back. Opening the reply link in BriefReady fills in Change Check and records the client's confirmation in the brief. Answers travel inside the links; nothing is stored on a server.
+- **Project types beyond websites.** BriefReady finds the project type (website, mobile app, logo and branding, video editing, event) and uses that type's own decisions and questions. The type can be changed by hand. Code: `lib/packs.ts`.
+- **API and MCP server.** `POST /api/v1/review` returns the full review as JSON (`lib/review.ts`). `mcp/server.ts` is an MCP server with two tools, `review_request` and `client_questions`. See `/developers` on the site.
+
+Run the MCP server: `npm install`, then `npx tsx mcp/server.ts`.
+
 ## How it works
 
 ```
@@ -40,7 +48,7 @@ If the AI is not set up, slow or down, the rules result still works. The site ne
 ```bash
 npm install
 npm run dev        # http://localhost:3000
-npm test           # 15 unit tests
+npm test           # 23 unit tests
 ```
 
 Optional AI reading: copy `env.example` to `.env.local` and set `GEMINI_API_KEY` (free key from Google AI Studio). `GEMINI_MODEL` can change the model.
