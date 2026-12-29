@@ -21,6 +21,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .wrap { max-width: 1240px; margin: 0 auto; padding: 0 24px; }
 
 .top { background: var(--ink); color: #fff; }
+.devlink { color: #fff; font-size: 14px; margin-right: auto; margin-left: 18px; }
 .topin { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; }
 .mark { font: 700 22px/1 Bitter, serif; color: #fff; text-decoration: none; }
 .aichip { font-size: 14px; padding: 4px 10px; border-radius: 3px; background: rgba(255,255,255,.12); }
@@ -179,3 +180,27 @@ table.brief textarea.tbc { color: var(--r); border: 1.5px dashed var(--r); font-
   .work { display: block; padding: 0; }
   table.brief textarea { border: 0 !important; padding: 0; }
 }
+
+.ans { max-width: 760px; padding-top: 28px; padding-bottom: 60px; }
+.ans h1 { font-size: 30px; margin: 4px 0 8px; }
+.aq { padding-left: 22px; }
+.aq li { padding: 14px 0; border-bottom: 1px solid var(--line); }
+.qt { font-weight: 600; margin: 0 0 8px; }
+.ab { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+.ab button { text-align: left; border: 1.5px solid var(--ink); background: #fff; border-radius: 4px; padding: 10px 12px; cursor: pointer; display: flex; gap: 8px; align-items: flex-start; }
+.ab button.on { background: var(--gb); border-color: var(--g); font-weight: 600; }
+.signoff, .done { display: grid; gap: 10px; margin-top: 18px; }
+.signoff input[type=checkbox] { width: 18px; height: 18px; flex: none; }
+.signoff input:not([type=checkbox]), .done input { border: 1.5px solid var(--line); border-radius: 3px; padding: 8px 10px; width: 100%; }
+.done { border-color: var(--g); background: #eaf7ee; }
+.done h2 { font-size: 20px; }
+a.ghost { text-decoration: none; display: inline-block; }
+.banner { background: #eaf7ee; border: 1.5px solid var(--g); border-radius: 4px; padding: 10px 14px; margin-bottom: 14px; }
+.typesel { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 10px; font-size: 15px; }
+.typesel select { border: 1.5px solid var(--ink); border-radius: 3px; padding: 4px 6px; background: #fff; }
+.linkbox { margin-top: 18px; border: 1.5px solid var(--ink); border-radius: 4px; padding: 12px 14px; }
+.linkbox input { width: 100%; border: 1.5px solid var(--line); border-radius: 3px; padding: 7px 9px; margin: 8px 0; }
+.dev { max-width: 860px; padding-top: 26px; padding-bottom: 60px; }
+.dev pre { background: var(--ink); color: #fff; padding: 12px 14px; border-radius: 4px; overflow-x: auto; font-size: 14px; }
+.dev h2 { font-size: 22px; margin: 26px 0 8px; }
+@media (max-width: 900px) { .ab { grid-template-columns: 1fr; } }
