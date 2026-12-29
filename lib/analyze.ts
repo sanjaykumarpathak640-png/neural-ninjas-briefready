@@ -1,12 +1,13 @@
 import type { Analysis, Conflict, Point, Quote } from "./types";
 import { allMatches, clauses, daysBetween, findDates, niceDate, q, quoteAround, segments, type Span } from "./text";
+import { detectType, packFor, packPoints, type ProjectType } from "./packs";
 import { CONTENT_WORDS, FEATURES, HEDGE_RE, LIKE_RE, NEG_RE, PAGE_WORDS, RELATIVE_RE, VAGUE, likeReadings } from "./vocab";
 
 let seq = 0;
 const id = (p: string) => `${p}${++seq}`;
 
 /** Rules-only review of one request. Runs in the browser, no network. */
-export function analyze(request: string, today = new Date()): Analysis {
+export function analyze(request: string, today = new Date(), type?: ProjectType): Analysis {
   seq = 0;
   const text = request;
   const cls = clauses(text);
@@ -158,7 +159,7 @@ export function analyze(request: string, today = new Date()): Analysis {
   if (done) add({ topic: "done", label: "confirmed", text: `Done when: ${done[0]}`, quote: q(text, done.index, done.index + done[0].length) });
 
   // Budget
-  const budget = /(?:₹|\brs\.?\s?|\binr\s?|\$)\s?[\d,]+(?:\s?k)?\b|\b[\d,]+\s?(?:k|thousand|lakh|hazaar)?\s?(?:rupees|rs\b|budget)/i.exec(text);
+  const budget = /(?:₹|\brs\.?\s?|\binr\s?|\$)\s?\d[\d,]*(?:\s?k)?\b|\b\d[\d,]*\s?(?:k|thousand|lakh|hazaar)?\s?(?:rupees|rs\b|budget)/i.exec(text);
   if (budget) add({ topic: "budget", label: "confirmed", text: `Budget: ${budget[0].trim()}`, quote: q(text, budget.index, budget.index + budget[0].length) });
 
   // Vague words
@@ -182,7 +183,19 @@ export function analyze(request: string, today = new Date()): Analysis {
   }
 
   points.sort((a, b) => a.quote.start - b.quote.start);
-  return { request: text, points, conflicts: findConflicts(text, points, cls) };
+  const kind = type ?? detectType(text);
+  if (kind === "website") return { request: text, type: kind, points, conflicts: findConflicts(text, points, cls) };
+  // Other project types: drop website-only points, add the pack's own decisions.
+  const pack = packFor(kind);
+  const keep = points.filter((p) => !["pages", "features", "accounts", "domain", "updates", "project", "languages"].includes(p.topic));
+  for (const p of keep) if (kind === "event" && p.topic === "other" && p.date) Object.assign(p, { topic: "deadline", label: "confirmed", text: `Event on ${niceDate(p.date)}`, reason: undefined });
+  for (const p of keep) if (p.text.startsWith("Look of the website")) p.text = p.text.replace("Look of the website", "Look");
+  for (const p of keep) if (p.topic === "deadline" && p.text.startsWith("Website needed")) p.text = p.text.replace("Website needed", kind === "event" ? "Event" : "Needed");
+  const first = allMatches(pack.detect, text)[0];
+  const extra = packPoints(text, kind);
+  if (first) extra.unshift({ id: "k-project", topic: "project", label: "confirmed", text: `${pack.name} project`, quote: q(text, first.index, first.index + first[0].length), origin: "rules" });
+  const all = [...keep, ...extra].sort((a, b) => a.quote.start - b.quote.start);
+  return { request: text, type: kind, points: all, conflicts: findConflicts(text, all, cls).filter((c) => ["dates", "timeline", "content", "budget"].includes(c.kind)) };
 }
 
 function findConflicts(text: string, points: Point[], cls: Span[]): Conflict[] {

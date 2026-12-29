@@ -90,6 +90,7 @@ export function findDates(s: string, today = new Date()): FoundDate[] {
   for (const m of allMatches(dm, s)) out.push(mk(m, +m[1], monthIndex(m[2])));
   for (const m of allMatches(md, s)) out.push(mk(m, +m[2], monthIndex(m[1])));
   for (const m of allMatches(num, s)) {
+    if (!m[3] && m[0].includes("-")) continue;
     const d = +m[1], mo = +m[2] - 1;
     if (d >= 1 && d <= 31 && mo >= 0 && mo <= 11) out.push(mk(m, d, mo, m[3] ? +m[3] : undefined));
   }

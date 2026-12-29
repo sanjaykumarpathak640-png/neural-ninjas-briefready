@@ -1,11 +1,21 @@
 import { DECISIONS, type Analysis, type DecisionKey, type DecisionStatus, type Point, type Question } from "./types";
 import { niceDate } from "./text";
 import { FEATURES } from "./vocab";
+import { packFor, type ProjectType } from "./packs";
 
 const live = (points: Point[]) => points.filter((p) => !(p.readings && p.readings.chosen) && !p.resolvedBy);
 
 /** Status of each of the twelve decisions, from the points alone. */
-export function decisions(points: Point[]): DecisionStatus[] {
+export function decisions(points: Point[], type: ProjectType = "website"): DecisionStatus[] {
+  if (type !== "website") {
+    return packFor(type).decisions.map((d) => {
+      const topic = d.core ?? `pk:${d.key}`;
+      const rel = points.filter((p) => p.topic === topic && !p.resolvedBy && !p.excluded);
+      const conf = rel.filter((p) => p.label === "confirmed" || p.readings?.chosen);
+      const unc = rel.filter((p) => p.label === "unclear" && !p.readings?.chosen);
+      return { key: d.key, name: d.name, status: conf.length ? "confirmed" : unc.length ? "unclear" : "missing", pointIds: rel.map((p) => p.id) };
+    });
+  }
   const needsAccount = points.some((p) => p.feature && !p.excluded && FEATURES.some((f) => f.account && (typeof f.name === "string" ? f.name === p.feature : /payment|store|alerts/i.test(p.feature!))));
   return DECISIONS.map(({ key, name }) => {
     let rel = points.filter((p) => p.topic === key && !p.resolvedBy && !(p.excluded && key !== "features"));
@@ -41,7 +51,8 @@ export function questions(a: Analysis, max = 7): { shown: Question[]; hidden: Qu
   const qs: Question[] = [];
   const pts = a.points;
   const pos = (p?: Point) => p?.quote.start ?? 9999;
-  const ds = decisions(pts);
+  const type = a.type ?? "website";
+  const ds = decisions(pts, type);
   const deadline = pts.find((p) => p.topic === "deadline" && p.date && p.label === "confirmed");
   const heavy = pts.find((p) => p.feature && !p.excluded && /payment|login|store|booking|tests|classes|admin/i.test(p.feature));
   let n = 0;
@@ -69,18 +80,26 @@ export function questions(a: Analysis, max = 7): { shown: Question[]; hidden: Qu
   for (const c of a.conflicts) if (!c.resolved && !(c.kind === "scope" && asapCovers)) qs.push({ id: `q-${c.id}`, priority: 2, text: c.question, about: { kind: "conflict", id: c.id }, order: c.quotes[0].start + 0.5 });
 
   const readingsTouch = (k: DecisionKey) => pts.some((p) => p.readings && !p.readings.chosen && (k === "updates" ? /simple|basic|friendly/i.test(p.quote.text) : k === "look" ? p.topic === "look" : p.topic === k));
-  for (const d of ds) {
+  if (type !== "website") {
+    const pack = packFor(type);
+    pack.decisions.forEach((pd, i) => {
+      if (ds[i].status !== "missing") return;
+      qs.push({ id: `q-${pd.key}`, priority: pd.p, text: pd.question, about: { kind: "decision", key: pd.key, topic: pd.core ?? `pk:${pd.key}` }, order: 10000 + i });
+    });
+  }
+  for (const d of type === "website" ? ds : []) {
     if (d.status !== "missing") continue;
-    if (readingsTouch(d.key)) continue;
+    if (readingsTouch(d.key as DecisionKey)) continue;
     if (d.key === "contentWhen" && pts.some((p) => p.topic === "contentWho" && p.text.startsWith("Builder") && !pts.some((o) => o.topic === "contentWho" && o.text.startsWith("Client")))) continue;
     if (d.key === "contentWhen" && ds.find((x) => x.key === "contentWho")!.status === "missing") continue;
-    let text = MISSING_Q[d.key].text;
+    const mq = MISSING_Q[d.key as DecisionKey];
+    let text = mq.text;
     const sends = pts.find((p) => p.topic === "contentWho" && p.text.startsWith("Client"));
     if (d.key === "contentWhen" && sends) text = `By which date can you send the ${sends.text.replace(/^Client provides /, "")}?`;
     if (d.key === "contentWho" && ds.find((x) => x.key === "contentWhen")!.status === "missing") text = "Who will provide the text and photos for the website, and by which date?";
     const pay = pts.find((p) => p.feature && /payment|store/i.test(p.feature));
     if (d.key === "accounts" && pay) text = `You wrote “${pay.quote.text}”. ${text}`;
-    qs.push({ id: `q-${d.key}`, priority: MISSING_Q[d.key].p, text, about: { kind: "decision", key: d.key }, order: 10000 + DECISIONS.findIndex((x) => x.key === d.key) });
+    qs.push({ id: `q-${d.key}`, priority: mq.p, text, about: { kind: "decision", key: d.key, topic: d.key }, order: 10000 + DECISIONS.findIndex((x) => x.key === d.key) });
   }
 
   qs.sort((x, y) => x.priority - y.priority || x.order - y.order);
@@ -107,6 +126,7 @@ export interface BriefField { key: string; label: string; value: string; open: b
 
 /** Brief built only from confirmed points (and client choices). */
 export function brief(a: Analysis): { fields: BriefField[]; checklist: { item: string; later?: boolean }[]; excluded: string[] } {
+  if (a.type && a.type !== "website") return packBrief(a);
   const pts = a.points;
   const conf = (t: string) => pts.filter((p) => p.topic === t && (p.label === "confirmed" || p.readings?.chosen) && !p.excluded && !p.resolvedBy);
   const unc = (t: string) => pts.filter((p) => p.topic === t && p.label === "unclear" && !p.readings?.chosen && !p.resolvedBy);
@@ -131,7 +151,7 @@ export function brief(a: Analysis): { fields: BriefField[]; checklist: { item: s
     field("languages", "Languages", "languages", (ps) => ps[0].text.replace(/^Languages: /, "")),
     field("domain", "Domain and hosting", "domain", (ps) => ps[0].text),
   ];
-  const d = decisions(pts);
+  const d = decisions(pts, "website");
   if (d.find((x) => x.key === "accounts")!.status !== "notNeeded") fields.push(field("accounts", "Payment account", "accounts", (ps) => ps[0].text.replace(/^Payment account: /, "")));
   fields.push(field("revisions", "Rounds of changes", "revisions", (ps) => ps[0].text.replace(/^Rounds of changes: /, "")));
   const upd = conf("updates");
@@ -153,6 +173,28 @@ export function brief(a: Analysis): { fields: BriefField[]; checklist: { item: s
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+const DELIVER: Record<string, string[]> = { app: ["appFeatures"], logo: ["concepts", "formats", "usage"], video: ["count", "subtitles"], event: ["services"] };
+
+function packBrief(a: Analysis) {
+  const type = a.type!;
+  const pack = packFor(type);
+  const pts = a.points.filter((p) => !p.resolvedBy && !p.excluded);
+  const chosen = (p: Point) => (p.readings?.chosen ? `${p.readings[p.readings.chosen].title} (client chose “${p.readings.chosen}”)` : p.text);
+  const proj = pts.find((p) => p.topic === "project");
+  const fields: BriefField[] = [{ key: "project", label: "Project", value: proj ? proj.text : pack.name, open: false }];
+  for (const d of pack.decisions) {
+    const topic = d.core ?? `pk:${d.key}`;
+    const c = pts.filter((p) => p.topic === topic && (p.label === "confirmed" || p.readings?.chosen));
+    const u = pts.filter((p) => p.topic === topic && p.label === "unclear" && !p.readings?.chosen);
+    fields.push(c.length ? { key: d.key, label: d.name, value: c.map((p) => (p.feature && p.origin === "rules" ? p.feature : chosen(p).replace(new RegExp(`^${d.name}: `), ""))).join("; "), open: false } : { key: d.key, label: d.name, value: TBC, open: true, hint: u[0] ? `Client wrote “${u[0].quote.text}”` : undefined });
+  }
+  for (const p of pts.filter((x) => x.readings && !x.readings.chosen)) fields.push({ key: `r-${p.id}`, label: `“${p.quote.text}”`, value: TBC, open: true, hint: "Two readings are open" });
+  const checklist = (DELIVER[type] ?? []).flatMap((k) => pts.filter((p) => p.topic === `pk:${k}` && p.label === "confirmed").flatMap((p) => (p.feature ?? "").split(", ").map((v) => ({ item: `${pack.decisions.find((d) => d.key === k)!.name}: ${v}` }))));
+  for (const p of pts.filter((x) => x.addedLater && x.feature)) checklist.push({ item: p.feature!, later: true } as { item: string; later?: boolean });
+  return { fields, checklist, excluded: [] as string[] };
+}
+
 /** “Online booking” → “online booking”, but “WhatsApp” stays. */
 export const lcFirst = (s: string) => s.split(" ").map((w, i) => (i === 0 && !/[A-Z].*[A-Z]/.test(w) ? w.charAt(0).toLowerCase() + w.slice(1) : w)).join(" ");
 

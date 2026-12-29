@@ -17,7 +17,7 @@ export const DECISIONS = [
 ] as const;
 
 export type DecisionKey = (typeof DECISIONS)[number]["key"];
-export type Topic = DecisionKey | "project" | "budget" | "scope" | "other";
+export type Topic = DecisionKey | "project" | "budget" | "scope" | "other" | `pk:${string}`;
 
 export interface Quote {
   text: string;
@@ -75,7 +75,7 @@ export interface Conflict {
 }
 
 export interface DecisionStatus {
-  key: DecisionKey;
+  key: string;
   name: string;
   status: Label | "notNeeded";
   pointIds: string[];
@@ -86,12 +86,14 @@ export interface Question {
   priority: 1 | 2 | 3;
   text: string;
   /** What answering it settles. */
-  about: { kind: "reading"; pointId: string } | { kind: "decision"; key: DecisionKey } | { kind: "conflict"; id: string } | { kind: "point"; pointId: string };
+  about: { kind: "reading"; pointId: string } | { kind: "decision"; key: string; topic: string } | { kind: "conflict"; id: string } | { kind: "point"; pointId: string };
   order: number;
 }
 
 export interface Analysis {
   request: string;
+  /** Project type; website when missing. */
+  type?: import("./packs").ProjectType;
   points: Point[];
   conflicts: Conflict[];
 }

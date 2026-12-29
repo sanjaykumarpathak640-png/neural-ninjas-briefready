@@ -58,8 +58,8 @@ export function checkReply(a: Analysis, asked: Question[], reply: string): Reply
           items.push({ id: rid(), kind: "answer", text: `Answers question ${num[1]} in the client’s own words`, quote: restQ, apply: (x) => resolveWith(x, pid, clientPoint(p.topic, `Client explained “${p.quote.text}”: ${rest}`, restQ)) });
         }
       } else if (qn.about.kind === "decision" && rest) {
-        const key = qn.about.key;
-        items.push({ id: rid(), kind: "answer", text: `Answers question ${num[1]}: ${decisionText(key, rest)}`, quote: restQ, apply: (x) => addPoint(x, clientPoint(key, decisionText(key, rest), restQ)) });
+        const key = qn.about.key, topic = qn.about.topic as Topic;
+        items.push({ id: rid(), kind: "answer", text: `Answers question ${num[1]}: ${decisionText(key, rest)}`, quote: restQ, apply: (x) => addPoint(x, clientPoint(topic, decisionText(key, rest), restQ, topic.startsWith("pk:") ? { feature: rest } : {})) });
       } else if (qn.about.kind === "conflict" && rest) {
         const cidv = qn.about.id;
         items.push({ id: rid(), kind: "answer", text: `Settles a conflict: ${rest}`, quote: restQ, apply: (x) => { const y = clone(x); const cf = y.conflicts.find((k) => k.id === cidv); if (cf) cf.resolved = true; y.points.push(clientPoint("other", `Client: ${rest}`, restQ)); return y; } });
@@ -138,12 +138,12 @@ export function checkReply(a: Analysis, asked: Question[], reply: string): Reply
   return items;
 }
 
-function decisionText(key: DecisionKey, rest: string) {
+function decisionText(key: string, rest: string) {
   const gw = /\b(razorpay|paytm|phonepe|stripe|payu|cashfree|instamojo|paypal)\b/i.exec(rest);
   if (key === "accounts" && gw) return `Payment account: ${cap(gw[1])}`;
   if (key === "domain" && /\b(have|has|already|hai|hamare paas|yes|haan)\b/i.test(rest)) return "Client already has domain or hosting";
-  const names: Record<DecisionKey, string> = { pages: "Pages", features: "Features", contentWho: "Content", contentWhen: "Content arrives", deadline: "Deadline", look: "Look", languages: "Languages", domain: "Domain and hosting", accounts: "Payment account", revisions: "Rounds of changes", updates: "Who updates it", done: "Done when" };
-  return `${names[key]}: ${rest}`;
+  const names: Record<string, string> = { pages: "Pages", features: "Features", contentWho: "Content", contentWhen: "Content arrives", deadline: "Deadline", look: "Look", languages: "Languages", domain: "Domain and hosting", accounts: "Payment account", revisions: "Rounds of changes", updates: "Who updates it", done: "Done when" };
+  return `${names[key] ?? cap(key.replace(/([A-Z])/g, " $1").toLowerCase())}: ${rest}`;
 }
 
 function choose(a: Analysis, pid: string, ch: "a" | "b", answer: Quote): Analysis {
