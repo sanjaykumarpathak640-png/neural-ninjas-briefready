@@ -21,7 +21,7 @@ export default function Developers() {
       setNote("Answer from the live API.");
     } catch {
       setOut(JSON.stringify(review(text), null, 2));
-      setNote("The API could not be reached from this page, so this is the same review run in your browser.");
+      setNote("This demo site is static, so this is the same review code run in your browser.");
     }
   }
 
@@ -36,6 +36,10 @@ export default function Developers() {
       <textarea id="t" rows={4} value={text} onChange={(e) => setText(e.target.value)} />
       <div className="row"><button className="primary" onClick={callApi}>Send to the API</button><span className="small">{note}</span></div>
       {out && <pre>{out}</pre>}
+
+      {process.env.NEXT_PUBLIC_STATIC_EXPORT === "1" && (
+        <p className="small"><b>Note:</b> this demo site is a static build, so “Try it” runs the same review code in your browser. The HTTP API runs wherever the full Next.js app is deployed, or locally: <code>npm run dev</code>, then send requests to <code>http://localhost:3000/api/v1/review</code>. The MCP server runs locally from the repository.</p>
+      )}
 
       <h2>HTTP API</h2>
       <p><code>POST {origin}/api/v1/review</code> with JSON. <code>type</code> is optional: website, app, logo, video or event. Requests can be up to 5,000 characters.</p>
