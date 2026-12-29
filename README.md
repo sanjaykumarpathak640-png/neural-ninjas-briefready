@@ -48,7 +48,7 @@ If the AI is not set up, slow or down, the rules result still works. The site ne
 ```bash
 npm install
 npm run dev        # http://localhost:3000
-npm test           # 23 unit tests
+npm test           # 28 unit tests
 ```
 
 Optional AI reading: copy `env.example` to `.env.local` and set `GEMINI_API_KEY` (free key from Google AI Studio). `GEMINI_MODEL` can change the model.
