@@ -8,6 +8,7 @@ import { checkReply, type ReplyItem } from "@/lib/reply";
 import { SAMPLES, SAMPLE_REPLY } from "@/lib/samples";
 import type { Analysis, Point, Question, Quote } from "@/lib/types";
 import { PACKS, type ProjectType } from "@/lib/packs";
+import { Hero, Proof, Sections } from "./Landing";
 import { answersToReply, decode, encode, type BackPayload, type OutPayload } from "@/lib/share";
 
 type Signoff = { name: string; at: string; ok: boolean };
@@ -106,6 +107,14 @@ export default function BriefReady() {
     setShareLink(`${location.origin}/answer/#d=${encode(payload)}`);
   }
 
+  function goTool() {
+    setTimeout(() => document.getElementById("tool")?.scrollIntoView({ behavior: "smooth", block: "start" }), 30);
+  }
+  function startNew() {
+    setEditing(true); setRequest(""); goTool();
+    setTimeout(() => document.getElementById("req")?.focus(), 450);
+  }
+
   async function runReview(text: string, type?: ProjectType) {
     const a = analyze(text, new Date(), type);
     setRequest(text); setAnalysis(a); setEditing(false); setSelected(null); setEdits({}); setTicks({}); setReplyItems(null); setHistory([]); setTab("review"); setTestLog(null); setSignoff(null); setIncoming(null); setShareLink("");
@@ -152,19 +161,22 @@ export default function BriefReady() {
       <header className="top">
         <div className="wrap topin">
           <a className="mark" href="/">BriefReady</a>
-          <a className="devlink" href="/developers/">API and MCP</a>
+          <nav className="topnav" aria-label="Sections"><a href="#tool">Try it</a><a href="#how">How it works</a><a href="#features">Features</a><a href="/developers/">API and MCP</a></nav>
           <span className={`aichip ${ai.status}`} role="status">
             {ai.status === "checking" ? "Checking AI…" : ai.status === "off" ? "Rules only: your text stays in this browser" : ai.status === "loading" ? "AI is reading the request…" : ai.status === "error" ? "AI unavailable: rules result shown" : useAi ? "AI reading on" : "Rules only"}
           </span>
         </div>
       </header>
 
-      <section className="hero">
+      <Hero onStart={startNew} onSample={() => { runReview(SAMPLES[0].text); goTool(); }} />
+      <Proof />
+
+      <section className="hero" id="tool">
         <div className="wrap">
-          <h1>See what a client request leaves open, before any work begins.</h1>
-          <p>Paste a client’s message. BriefReady marks what is confirmed, what is vague and what nobody has decided, quotes the client’s own words, and gives you a brief and questions to send.</p>
+          <h2 className="toolh">Try it now</h2>
+          <p>The coaching example below is already reviewed. Pick another sample or paste your own client message.</p>
           <div className="samples">
-            <span>Try a sample:</span>
+            <span>Samples:</span>
             {SAMPLES.map((s) => (
               <button key={s.id} className={request === s.text ? "on" : ""} onClick={() => runReview(s.text)}>{s.name}</button>
             ))}
@@ -429,8 +441,10 @@ export default function BriefReady() {
         </section>
       </main>
 
+      <Sections onStart={startNew} />
+
       <footer className="wrap foot">
-        <p>BriefReady by Neural Ninjas. Built for Round 2: The Build. No sign-in. Drafts are saved only in this browser.</p>
+        <p>BriefReady by Neural Ninjas: Muskan Kumari, Ayush Kumar, Dilasha Paul, Aayushi, Sejal Tiwari and Khushi. CodeUnited India 2026. No sign-in; drafts stay in your browser.</p>
       </footer>
       {toast && <div className="toast" role="status">{toast}</div>}
     </div>
