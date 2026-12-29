@@ -6,7 +6,13 @@ import { TBC, brief, briefText, decisions, questions, questionsMessage } from "@
 import { checkAiPoints, type AiPoint, type EvidenceLog } from "@/lib/evidence";
 import { checkReply, type ReplyItem } from "@/lib/reply";
 import { SAMPLES, SAMPLE_REPLY } from "@/lib/samples";
-import type { Analysis, Point, Quote } from "@/lib/types";
+import type { Analysis, Point, Question, Quote } from "@/lib/types";
+import { PACKS, type ProjectType } from "@/lib/packs";
+import { answersToReply, decode, encode, type BackPayload, type OutPayload } from "@/lib/share";
+
+type Signoff = { name: string; at: string; ok: boolean };
+const LINKS = "briefready-links-v1";
+const loadLinks = (): Record<string, { asked: Question[]; request: string }> => { try { return JSON.parse(localStorage.getItem(LINKS) || "{}"); } catch { return {}; } };
 
 type Tab = "review" | "brief" | "questions" | "reply";
 type AiState = { status: "checking" | "off" | "ready" | "loading" | "done" | "error"; message?: string; log: EvidenceLog[] };
@@ -42,18 +48,43 @@ export default function BriefReady() {
   const [toast, setToast] = useState("");
   const [showAllQ, setShowAllQ] = useState(false);
   const aiAvailable = useRef(false);
+  const [signoff, setSignoff] = useState<Signoff | null>(null);
+  const [incoming, setIncoming] = useState<Signoff | null>(null);
+  const [shareLink, setShareLink] = useState("");
 
   useEffect(() => {
     const d = load();
     if (d?.request && d?.analysis) {
-      setRequest(d.request); setAnalysis(d.analysis); setEdits(d.edits ?? {}); setTicks(d.ticks ?? {}); setHistory(d.history ?? []);
+      setRequest(d.request); setAnalysis(d.analysis); setEdits(d.edits ?? {}); setTicks(d.ticks ?? {}); setHistory(d.history ?? []); setSignoff(d.signoff ?? null);
+    }
+    // A client's reply link: #reply=...
+    const m = location.hash.match(/[#&]reply=([^&]+)/);
+    if (m) {
+      const back = decode<BackPayload>(m[1]);
+      window.history.replaceState(null, "", location.pathname);
+      if (back && Array.isArray(back.ans)) {
+        const snap = loadLinks()[back.id];
+        const a: Analysis = d?.analysis ?? analyze(SAMPLES[0].text);
+        const asked = snap?.asked ?? questions(a).shown;
+        const text = answersToReply(back.ans);
+        const items = checkReply(a, asked, text);
+        setReply(text); setReplyItems(items); setReplyPick(Object.fromEntries(items.filter((i) => i.apply).map((i) => [i.id, true])));
+        setIncoming({ name: back.name, at: back.at, ok: back.ok }); setTab("reply");
+        if (!snap) setToast("This reply was made for questions from another browser. Check each line before applying.");
+      }
     }
     fetch("/api/review").then((r) => r.json()).then((j) => { aiAvailable.current = !!j.ai; setAi((s) => ({ ...s, status: j.ai ? "ready" : "off" })); }).catch(() => setAi((s) => ({ ...s, status: "off" })));
   }, []);
-  useEffect(() => { save({ request, analysis, edits, ticks, history }); }, [request, analysis, edits, ticks, history]);
+  useEffect(() => {
+    // A reply link opened in a tab that already shows BriefReady: reload to read it.
+    const onHash = () => { if (location.hash.includes("reply=")) location.reload(); };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+  useEffect(() => { save({ request, analysis, edits, ticks, history, signoff }); }, [request, analysis, edits, ticks, history, signoff]);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(""), 2200); return () => clearTimeout(t); }, [toast]);
 
-  const ds = useMemo(() => decisions(analysis.points), [analysis]);
+  const ds = useMemo(() => decisions(analysis.points, analysis.type ?? "website"), [analysis]);
   const qs = useMemo(() => questions(analysis), [analysis]);
   const b = useMemo(() => brief(analysis), [analysis]);
   const counts = {
@@ -62,9 +93,22 @@ export default function BriefReady() {
     missing: ds.filter((d) => d.status === "missing").length,
   };
 
-  async function runReview(text: string) {
-    const a = analyze(text);
-    setRequest(text); setAnalysis(a); setEditing(false); setSelected(null); setEdits({}); setTicks({}); setReplyItems(null); setHistory([]); setTab("review"); setTestLog(null);
+  function makeShareLink() {
+    const id = Math.random().toString(36).slice(2, 10);
+    const proj = b.fields.find((f) => f.key === "project")?.value;
+    const payload: OutPayload = { v: 1, id, p: proj && proj !== TBC ? proj : "Your project", q: qs.shown.map((q, i) => {
+      const pt = q.about.kind === "reading" ? analysis.points.find((x) => x.id === (q.about as { pointId: string }).pointId) : undefined;
+      return { n: i + 1, t: q.text, a: pt?.readings?.a.title, b: pt?.readings?.b.title };
+    }) };
+    const links = loadLinks();
+    links[id] = { asked: qs.shown, request: analysis.request };
+    try { localStorage.setItem(LINKS, JSON.stringify(links)); } catch { /* storage can be off */ }
+    setShareLink(`${location.origin}/answer/#d=${encode(payload)}`);
+  }
+
+  async function runReview(text: string, type?: ProjectType) {
+    const a = analyze(text, new Date(), type);
+    setRequest(text); setAnalysis(a); setEditing(false); setSelected(null); setEdits({}); setTicks({}); setReplyItems(null); setHistory([]); setTab("review"); setTestLog(null); setSignoff(null); setIncoming(null); setShareLink("");
     if (!(useAi && aiAvailable.current)) { setAi((s) => ({ ...s, status: aiAvailable.current ? "ready" : "off", log: [] })); return; }
     setAi({ status: "loading", log: [] });
     try {
@@ -108,6 +152,7 @@ export default function BriefReady() {
       <header className="top">
         <div className="wrap topin">
           <a className="mark" href="/">BriefReady</a>
+          <a className="devlink" href="/developers/">API and MCP</a>
           <span className={`aichip ${ai.status}`} role="status">
             {ai.status === "checking" ? "Checking AI…" : ai.status === "off" ? "Rules only: your text stays in this browser" : ai.status === "loading" ? "AI is reading the request…" : ai.status === "error" ? "AI unavailable: rules result shown" : useAi ? "AI reading on" : "Rules only"}
           </span>
@@ -134,6 +179,15 @@ export default function BriefReady() {
               <h2>Client’s request</h2>
               {!editing && <button className="ghost" onClick={() => { setEditing(true); }}>Paste a new request</button>}
             </div>
+            {!editing && (
+              <div className="typesel">
+                <label htmlFor="ptype">Project type</label>
+                <select id="ptype" value={analysis.type ?? "website"} onChange={(e) => runReview(analysis.request, e.target.value as ProjectType)}>
+                  {PACKS.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+                <span className="small">Found from the request. Change it if it is wrong.</span>
+              </div>
+            )}
             {editing ? (
               <form onSubmit={(e) => { e.preventDefault(); if (request.trim()) runReview(request); }}>
                 <label className="sr" htmlFor="req">Client’s request</label>
@@ -261,8 +315,8 @@ export default function BriefReady() {
               <div className="cardhead">
                 <h3>Project brief</h3>
                 <div className="row">
-                  <button className="ghost" onClick={() => copy(briefText(analysis, edits, false), "Brief")}>Copy as text</button>
-                  <button className="ghost" onClick={() => copy(briefText(analysis, edits, true), "Brief")}>Copy as Markdown</button>
+                  <button className="ghost" onClick={() => copy(briefText(analysis, edits, false) + (signoff ? `\n\nConfirmed by client: ${signoff.name}, ${new Date(signoff.at).toLocaleString()}` : ""), "Brief")}>Copy as text</button>
+                  <button className="ghost" onClick={() => copy(briefText(analysis, edits, true) + (signoff ? `\n\n**Confirmed by client:** ${signoff.name}, ${new Date(signoff.at).toLocaleString()}` : ""), "Brief")}>Copy as Markdown</button>
                   <button className="ghost" onClick={() => window.print()}>Print or save as PDF</button>
                 </div>
               </div>
@@ -293,6 +347,7 @@ export default function BriefReady() {
                   ))}
                 </ul>
               )}
+              {signoff && <p className="banner"><b>Confirmed by client:</b> {signoff.name}, {new Date(signoff.at).toLocaleString()}</p>}
               {history.length > 0 && (<><h3>Changes after the first brief</h3><ul className="hist">{history.map((h, i) => <li key={i}>{h}</li>)}</ul></>)}
             </div>
           )}
@@ -317,11 +372,30 @@ export default function BriefReady() {
               )}
               <h3>Message preview</h3>
               <pre className="msg">{questionsMessage(qs.shown)}</pre>
+              <div className="linkbox">
+                <h3>Client Answer Link</h3>
+                <p className="intro">Send one link instead. The client answers on their phone, picks A or B for vague words, confirms with their name, and sends a reply link back. Opening that reply link here fills in Change Check.</p>
+                <button className="primary" disabled={!qs.shown.length} onClick={makeShareLink}>Create client answer link</button>
+                {shareLink && (<>
+                  <input readOnly value={shareLink} onFocus={(e) => e.target.select()} aria-label="Client answer link" />
+                  <div className="row">
+                    <button className="ghost" onClick={() => copy(shareLink, "Link")}>Copy link</button>
+                    <a className="ghost" href={shareLink} target="_blank" rel="noreferrer">Open as the client</a>
+                    <a className="ghost" href={`https://wa.me/?text=${encodeURIComponent("A few questions before we start your project: " + shareLink)}`} target="_blank" rel="noreferrer">Send on WhatsApp</a>
+                  </div>
+                  <p className="small">Answers travel inside the links. Nothing is stored on a server. Open the client’s reply link in this same browser.</p>
+                </>)}
+              </div>
             </div>
           )}
 
           {tab === "reply" && (
             <div role="tabpanel">
+              {incoming && (
+                <div className="banner" role="status">
+                  <b>Answers received from {incoming.name || "the client"}</b>, {new Date(incoming.at).toLocaleString()}. {incoming.ok ? "The client confirmed these answers." : "The client did not tick the confirmation box."} Check the lines below, then apply them.
+                </div>
+              )}
               <h3>Change check</h3>
               <p className="intro">Paste what the client wrote back. BriefReady sorts each line into an answer, a change to something agreed, or new work. Nothing changes until you apply it.</p>
               <label className="sr" htmlFor="reply">Client’s reply</label>
@@ -345,6 +419,7 @@ export default function BriefReady() {
                   <button className="primary" disabled={!replyItems.some((i) => i.apply && replyPick[i.id])} onClick={() => {
                     let a = analysis; const done: string[] = [];
                     for (const it of replyItems) if (it.apply && replyPick[it.id]) { a = it.apply(a); done.push(`${it.kind === "new" ? "New work" : it.kind === "change" ? "Change" : "Answer"}: ${it.text.replace(/^New work, not in the first request: /, "")}`); }
+                    if (incoming) { done.push(`Client answers from ${incoming.name || "the client"} (${new Date(incoming.at).toLocaleDateString()})${incoming.ok ? ", confirmed by the client" : ""}`); if (incoming.ok) setSignoff(incoming); setIncoming(null); }
                     setAnalysis(a); setHistory((h) => [...h, ...done]); setReplyItems(null); setReply(""); setTab("brief"); setToast("Brief updated");
                   }}>Apply selected to the brief</button>
                 </>
