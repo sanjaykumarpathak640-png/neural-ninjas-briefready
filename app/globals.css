@@ -292,3 +292,15 @@ a.ghost { text-decoration: none; display: inline-block; }
   .lh-result .chip, .mini-read { animation: none; opacity: 1; }
 }
 #tool { background: var(--pale); padding-top: 36px; }
+.meter .mtop { display: flex; justify-content: space-between; align-items: baseline; }
+.meter .mtop b { font: 700 17px Bitter, serif; }
+.meter .pct { font: 700 30px/1 Bitter, serif; }
+.mbar { height: 12px; background: var(--pale); border-radius: 6px; overflow: hidden; margin: 8px 0 6px; border: 1px solid var(--line); }
+.mbar i { display: block; height: 100%; background: linear-gradient(90deg, var(--y), #3aa565); transition: width .8s ease; }
+.meter p { margin: 0; }
+.lh-sample { margin-top: 12px; display: inline-block; }
+.tourbar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 50; background: var(--ink); color: #fff; border-radius: 8px; padding: 12px 14px; display: flex; gap: 14px; align-items: center; width: min(760px, calc(100% - 24px)); box-shadow: 0 10px 30px rgba(22,33,58,.35); border: 2px solid var(--y); }
+.tstep { background: var(--y); color: var(--ink); font-weight: 700; border-radius: 4px; padding: 2px 8px; font-size: 14px; flex: none; }
+.ttext { flex: 1; font-size: 15.5px; }
+.tourbar .ghost.inv { flex: none; font-size: 14px; padding: 5px 10px; }
+#tool, #how, #features, .reading, .conflict, .linkbox { scroll-margin-top: 72px; }
