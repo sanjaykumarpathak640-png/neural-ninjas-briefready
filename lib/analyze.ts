@@ -40,12 +40,16 @@ export function analyze(request: string, today = new Date(), type?: ProjectType)
     const found = PAGE_WORDS.filter(([re]) => re.test(c.text)).map(([, n]) => n);
     const each = /\bpages?\s+for\s+(?:each|every|all(?: the)?)\s+(\w+?)s?\b/i.exec(c.text);
     if (each) { const w = each[1].toLowerCase(); const i = found.findIndex((f) => f.toLowerCase().startsWith(w.slice(0, 5))); const label = `A page for each ${w}`; if (i >= 0) found[i] = label; else found.unshift(label); }
-    if (pageWord && found.length && !onePage) {
+    if (!pageWord && /contact\s+form/i.test(c.text) && !/contact(?: us)? page/i.test(c.text)) { const i = found.indexOf("Contact"); if (i >= 0) found.splice(i, 1); }
+    const listed = !pageWord && found.length > 0 && /\b(?:website|site)\b/i.test(c.text) && (/\b(?:jisme|jismein|with|including|having)\b/i.test(c.text) || /\bchahiye\s*,/i.test(c.text));
+    if ((pageWord || listed) && found.length && !onePage) {
       const neg = NEG_RE.test(c.text) && found.length === 1;
       add({ topic: "pages", label: HEDGE_RE.test(c.text) ? "unclear" : "confirmed", text: `${neg ? "Not needed" : "Pages"}: ${found.join(", ")}`, pages: neg ? [] : found, excluded: neg || undefined, quote: q(text, c.start, c.end), reason: HEDGE_RE.test(c.text) ? "Said as optional" : undefined });
     }
+    const range = /\b(\d+)\s*(?:-|–|to)\s*(\d+)\s+pages?\b/i.exec(c.text);
+    if (range && !found.length) add({ topic: "pages", label: "unclear", text: `${range[1]} to ${range[2]} pages, names not given`, reason: "Which pages, and how many exactly?", quote: q(text, c.start + range.index, c.start + range.index + range[0].length) });
     const count = /\b(\d+|one|two|three|four|five|six|seven|eight|ten)\s+pages?\b/i.exec(c.text);
-    if (count && !found.length) add({ topic: "pages", label: "confirmed", text: `${cap(count[0])}, names not given`, quote: q(text, c.start + count.index, c.start + count.index + count[0].length) });
+    if (count && !found.length && !range) add({ topic: "pages", label: "confirmed", text: `${cap(count[0])}, names not given`, quote: q(text, c.start + count.index, c.start + count.index + count[0].length) });
     if (onePage) {
       const m = /\b(?:one|single|1)[- ]page(?:r| site| website)?\b/i.exec(c.text)!;
       add({ topic: "pages", label: "confirmed", text: "A single-page website", pages: ["Single page"], quote: q(text, c.start + m.index, c.start + m.index + m[0].length) });
@@ -92,6 +96,9 @@ export function analyze(request: string, today = new Date(), type?: ProjectType)
     }
   }
   for (const m of allMatches(RELATIVE_RE, text)) {
+    const c = segAt(m.index);
+    const aboutContent = /\b(send|share|provide|give|bhej|de (?:denge|dunga|dungi|dege)|upload|mail)\w*/i.test(c.text) && new RegExp(CONTENT_WORDS.source, "i").test(c.text);
+    if (aboutContent) { add({ topic: "contentWhen", label: "unclear", text: `Content arrives “${m[0]}”`, reason: "Which date exactly?", quote: q(text, c.start, c.end) }); continue; }
     add({ topic: "deadline", label: "unclear", text: `Time given as “${m[0]}”`, reason: "A length of time, not a date: counted from which day?", quote: q(text, m.index, m.index + m[0].length) });
   }
 
@@ -114,6 +121,8 @@ export function analyze(request: string, today = new Date(), type?: ProjectType)
       const named = [...new Set(allMatches(/\b(blue|red|green|black|white|yellow|orange|purple|pink|grey|gray|golden|maroon|navy)\b/gi, c.text).map((m) => m[1].toLowerCase()))];
       add({ topic: "look", label: "confirmed", text: named.length ? `Colours: ${named.join(", ")}` : "Use the logo or brand colours", quote: q(text, c.start, c.end) });
     }
+    const theme = /\b(dark|light|black|white)\s+(?:theme|mode|look|background)\b/i.exec(c.text);
+    if (theme && !col) add({ topic: "look", label: "confirmed", text: `${cap(theme[1])} theme`, quote: q(text, c.start + theme.index, c.start + theme.index + theme[0].length) });
     const url = /\b(?:https?:\/\/|www\.)\S+/i.exec(c.text);
     if (url) add({ topic: "look", label: "unclear", text: "A reference website is given", reason: "Copy its look, its features, or both?", quote: q(text, c.start + url.index, c.start + url.index + url[0].length) });
   }
@@ -159,8 +168,8 @@ export function analyze(request: string, today = new Date(), type?: ProjectType)
   if (done) add({ topic: "done", label: "confirmed", text: `Done when: ${done[0]}`, quote: q(text, done.index, done.index + done[0].length) });
 
   // Budget
-  const budget = /(?:₹|\brs\.?\s?|\binr\s?|\$)\s?\d[\d,]*(?:\s?k)?\b|\b\d[\d,]*\s?(?:k|thousand|lakh|hazaar)?\s?(?:rupees|rs\b|budget)/i.exec(text);
-  if (budget) add({ topic: "budget", label: "confirmed", text: `Budget: ${budget[0].trim()}`, quote: q(text, budget.index, budget.index + budget[0].length) });
+  const budget = /\bbudget\s*(?:is|of|hai|:|-|around|approx\.?)?\s*(?:₹|rs\.?\s?|inr\s?)?\d[\d,]*(?:\s?k\b|\s?lakh|\s?thousand)?|(?:₹|\brs\.?\s?|\binr\s?|\$)\s?\d[\d,]*(?:\s?k)?\b|\b\d[\d,]*\s?(?:k|thousand|lakh|hazaar)?\s?(?:rupees|rs\b|budget)/i.exec(text);
+  if (budget) add({ topic: "budget", label: "confirmed", text: `Budget: ${budget[0].replace(/^budget\s*(?:is|of|hai|:|-|around|approx\.?)?\s*/i, "").trim()}`, quote: q(text, budget.index, budget.index + budget[0].length) });
 
   // Vague words
   const deadlinePt = points.find((p) => p.topic === "deadline" && p.label === "confirmed" && p.date);

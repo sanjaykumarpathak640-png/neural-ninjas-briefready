@@ -36,7 +36,7 @@ export const PACKS: Pack[] = [
     detect: /\b(?<!web )(app|android|ios|iphone|play ?store|app ?store|mobile application)\b/gi,
     decisions: [
       { key: "platforms", name: "Platforms", re: /\b(android|ios|iphone|both platforms|cross[- ]platform|play ?store|app ?store)\b/gi, question: "Should the app work on Android, iPhone, or both?", p: 1 },
-      { key: "appFeatures", name: "Must-have features", re: /\b(login|sign ?up|otp|notifications?|chat|payments?|booking|maps?|tracking|profile|cart|orders?|wallet)\b/gi, question: "Which features must the first version have? For example: login, booking, payments, notifications.", p: 1 },
+      { key: "appFeatures", name: "Must-have features", re: /\b(login|sign ?up|otp|notifications?|chat|payments?|pay|fees|book(?:ing)?|maps?|tracking|profile|cart|orders?|wallet)\b/gi, question: "Which features must the first version have? For example: login, booking, payments, notifications.", p: 1 },
       { key: "backend", name: "Admin panel or backend", re: /\b(admin panel|backend|database|server|dashboard for (?:us|admin|owner))\b/gi, question: "Do you need an admin panel to manage users, orders or content?", p: 2 },
       { key: "design", name: "Design", re: /\b(figma|mockups?|wireframes?|ui design|screens? ready|design ready)\b/gi, question: "Do you have screen designs, or should we design the app screens too?", p: 2 },
       { key: "publish", name: "Store publishing", re: /\b(publish|upload to (?:the )?(?:play ?store|app ?store)|developer account|store listing)\b/gi, question: "Who will publish the app on the stores, and whose developer account will we use?", p: 2 },
@@ -118,7 +118,8 @@ export function packPoints(text: string, type: ProjectType): Point[] {
     if (!d.re) continue;
     const found = allMatches(d.re, text);
     if (!found.length) continue;
-    const values = [...new Set(found.map((m) => (m.slice(1).find(Boolean) ?? m[0]).trim()))].filter((v) => !(d.key === "theme" && /^(and|is)$/i.test(v)));
+    const NICE: Record<string, string> = { book: "booking", pay: "payments", fees: "payments", payment: "payments" };
+    const values = [...new Set(found.map((m) => { const v = (m.slice(1).find(Boolean) ?? m[0]).trim(); return NICE[v.toLowerCase()] ?? v; }))].filter((v) => !(d.key === "theme" && /^(and|is)$/i.test(v)));
     const m = found[0];
     const c = cls.find((x) => m.index >= x.start && m.index < x.end) ?? { start: m.index, end: m.index + m[0].length, text: m[0] };
     const quote = found.length > 1 && c.end - c.start < 160 ? q(text, c.start, c.end) : quoteAround(text, c, m.index, m.index + m[0].length);
